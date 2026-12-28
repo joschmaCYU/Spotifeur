@@ -58,6 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import fr.spotifeur.R
@@ -154,6 +157,11 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
     var albumsAsList by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var creatingPlaylist by remember { mutableStateOf(false) }
+    // Kept while a playlist is open, so that coming back shows the same results.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val closeSearch = { searching = false; query = "" }
+    androidx.activity.compose.BackHandler(enabled = searching && currentTab == LibraryTabId.PLAYLISTS) { closeSearch() }
     val localPlaylists by model.localPlaylists.collectAsStateWithLifecycle()
     val youTubePlaylists by model.youTubePlaylists.collectAsStateWithLifecycle()
     val youTubeLoading by model.youTubeLoading.collectAsStateWithLifecycle()
@@ -204,6 +212,19 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                         )
                     },
                     actions = {
+                        if (currentTab == LibraryTabId.PLAYLISTS) FilledIconButton(
+                            modifier = Modifier.padding(end = 4.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            onClick = { if (searching) closeSearch() else searching = true }
+                        ) {
+                            Icon(
+                                if (searching) androidx.compose.material.icons.Icons.Rounded.Close else androidx.compose.material.icons.Icons.Rounded.Search,
+                                stringResource(if (searching) R.string.library_cd_close_search else R.string.library_search_playlists)
+                            )
+                        }
                         FilledIconButton(
                             modifier = Modifier.padding(end = 4.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
@@ -304,6 +325,7 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                                 isShuffleEnabled = stable.isShuffleEnabled,
                             )
                         }
+                        if (searching && currentTab == LibraryTabId.PLAYLISTS) PlaylistSearchField(query) { query = it }
                         val content = library.content
                         val bottomPadding = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
                         PullToRefreshBox(
@@ -321,7 +343,8 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                             } else {
                                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                                     when (libraryTabs[page]) {
-                                        LibraryTabId.PLAYLISTS -> PlaylistsTab((localPlaylists.map { it.asMusic() } + youTubePlaylists + content.playlists).sortedFor(sortOf(LibraryTabId.PLAYLISTS)), bottomPadding, open, pin)
+                                        LibraryTabId.PLAYLISTS -> PlaylistsTab((localPlaylists.map { it.asMusic() } + youTubePlaylists + content.playlists)
+                                            .matchingTitle(if (searching) query else "").sortedFor(sortOf(LibraryTabId.PLAYLISTS)), bottomPadding, open, pin)
                                         LibraryTabId.LIKED -> LikedTab(model, ui, navController, content, bottomPadding)
                                         LibraryTabId.ALBUMS -> AlbumsTab(content.albums.sortedFor(sortOf(LibraryTabId.ALBUMS)), albumsAsList, ui, bottomPadding, open, pin)
                                         LibraryTabId.ARTISTS -> ArtistsTab(content.artists.sortedFor(sortOf(LibraryTabId.ARTISTS)), bottomPadding, open, pin)
@@ -359,6 +382,31 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
             onViewToggleChange = { albumsAsList = it },
         )
     }
+}
+
+@Composable
+private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // The keyboard opens with an empty field, not when coming back to earlier results.
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    androidx.compose.material3.OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).focusRequester(focus),
+        singleLine = true,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        placeholder = { Text(stringResource(R.string.library_search_playlists)) },
+        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null) },
+    )
+}
+
+private val diacritics = Regex("\\p{Mn}+")
+private fun String.folded() = java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD).replace(diacritics, "").lowercase()
+
+/** The items whose title holds [query], ignoring case and accents. */
+internal fun List<Music>.matchingTitle(query: String): List<Music> {
+    val wanted = query.trim().folded()
+    return if (wanted.isEmpty()) this else filter { wanted in it.title.folded() }
 }
 
 @Composable
