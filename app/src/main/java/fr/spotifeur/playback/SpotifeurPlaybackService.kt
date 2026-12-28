@@ -9,6 +9,8 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
@@ -103,6 +105,21 @@ class SpotifeurPlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = updateNormalization(player)
             override fun onPlaybackStateChanged(playbackState: Int) = updateNormalization(player)
         })
+        // Where playback stands, for the next start: on every change, and every few seconds while playing.
+        player.addListener(object : Player.Listener {
+            override fun onEvents(changed: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_REPEAT_MODE_CHANGED)) {
+                    ResumeStore.savePoint(this@SpotifeurPlaybackService, changed)
+                }
+            }
+        })
+        effectsScope.launch {
+            while (true) {
+                delay(RESUME_SAVE_MS)
+                if (player.isPlaying) ResumeStore.savePoint(this@SpotifeurPlaybackService, player)
+            }
+        }
         effectsScope.launch {
             SettingsStore.get(this@SpotifeurPlaybackService).settings.map { it.audioNormalization }.distinctUntilChanged()
                 .collect { updateNormalization(player) }
@@ -138,7 +155,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
         effectsScope.cancel()
         EqualizerRuntime.setAudioSessionId(0)
         nativeAudio?.cancelPending()
-        mediaSession?.run { player.release(); release() }; mediaSession = null
+        mediaSession?.run { ResumeStore.savePoint(this@SpotifeurPlaybackService, player); player.release(); release() }; mediaSession = null
         nativeAudio?.close(); nativeAudio = null
         source?.close(); source = null
         super.onDestroy()
@@ -155,6 +172,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
                 .setUpstreamDataSourceFactory(recent).setCacheWriteDataSinkFactory(null).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             return YouTubeChain(recent, kept)
         }
+        private const val RESUME_SAVE_MS = 3_000L
         private const val NEXT_TRACK_PRELOAD_US = 30_000_000L
         /** Instrumented tests only. */
         @Volatile internal var currentNativeAudio: NativeAudioProvider? = null

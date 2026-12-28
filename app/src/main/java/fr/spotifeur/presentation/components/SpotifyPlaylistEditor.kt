@@ -104,11 +104,13 @@ internal fun SpotifyPlaylistEditor(
                         val tracks = initialItem?.let { model.tracksOf(it) }.orEmpty()
                         if (local) {
                             val created = model.localPlaylistStore.create(name.trim())
-                            if (tracks.isNotEmpty()) model.localPlaylistStore.add(created.id, tracks)
+                            if (tracks.isNotEmpty()) { model.localPlaylistStore.add(created.id, tracks); model.rememberAddedPlaylist(created.id) }
                             if (jpeg != null) model.setLocalPlaylistCover(created.id, jpeg)
                             onSaved(model.localPlaylistStore.get(created.id)?.asMusic() ?: created.asMusic()); onDismiss()
                         } else if (youTube) {
-                            onSaved(model.createYouTubePlaylist(name, tracks, published)); onDismiss()
+                            val created = model.createYouTubePlaylist(name, tracks, published)
+                            if (tracks.isNotEmpty()) model.rememberAddedPlaylist(created.id)
+                            onSaved(created); onDismiss()
                         } else {
                             val created = if (playlist == null) model.createSpotifyPlaylist(name, tracks, published) else playlist.also {
                                 if (name.trim() != it.title) model.spotifyPlaylists.rename(it.id, name)
@@ -122,6 +124,7 @@ internal fun SpotifyPlaylistEditor(
                                 model.showMessage(coverFailure)
                             }
                             model.spotifyPlaylistChanged(created.copy(title = name.trim()))
+                            if (tracks.isNotEmpty()) model.rememberAddedPlaylist(created.id)
                             onSaved(created)
                             onDismiss()
                         }

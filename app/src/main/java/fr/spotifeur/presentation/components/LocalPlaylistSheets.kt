@@ -86,6 +86,11 @@ fun PlaylistNameDialog(title: String, initial: String = "", onDismiss: () -> Uni
     )
 }
 
+private class PlaylistTarget(val id: String, val title: String, val imageUrl: String?, val service: String?, val add: () -> Unit)
+
+/** The playlist used last moves to the top; the others keep their order. */
+internal fun <T> List<T>.lastAddedFirst(last: String?, id: (T) -> String): List<T> = sortedByDescending { id(it) == last }
+
 /** Chooses the playlist that receives [item]: a track, an album, an artist or a playlist. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +113,38 @@ fun AddToLocalPlaylistSheet(item: Music, ui: PlayerViewModel, onDismiss: () -> U
     val youTubeItem = item.id.startsWith("ytm:")
     val youTubePlaylists = if (!youTubeItem) emptyList() else youTubeAll.filter { it.id != item.id && (it.id in youTubeEditable || ui.model.youTubePlaylistOwned(it)) }
     var creating by remember { mutableStateOf(false) }
+    /** Adds to a playlist of an account, and closes the sheet once the service accepted. */
+    fun addRemote(playlistId: String, add: suspend () -> Unit) {
+        adding = true
+        scope.launch {
+            try {
+                add()
+                ui.model.rememberAddedPlaylist(playlistId)
+                ui.model.showMessage(addedMessage); onDismiss()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { ui.model.showMessage(failure.message.orEmpty()) }
+            finally { adding = false }
+        }
+    }
+    // Read once per opening, so that rows do not move under the finger.
+    val last = remember { ui.model.lastAddedPlaylist }
+    val targets = (accountPlaylists.map { playlist ->
+        PlaylistTarget(playlist.id, playlist.title, playlist.imageUrl, "Spotify") {
+            addRemote(playlist.id) {
+                ui.model.spotifyPlaylists.add(playlist.id, ui.model.tracksOf(item))
+                ui.model.spotifyPlaylistChanged(playlist)
+            }
+        }
+    } + youTubePlaylists.map { playlist ->
+        PlaylistTarget(playlist.id, playlist.title, playlist.imageUrl, "YouTube Music") {
+            addRemote(playlist.id) { ui.model.addYouTubePlaylistTracks(playlist, ui.model.tracksOf(item)) }
+        }
+    } + playlists.map { playlist ->
+        PlaylistTarget(playlist.id, playlist.name, playlist.asMusic().imageUrl, null) {
+            ui.model.rememberAddedPlaylist(playlist.id)
+            ui.addToLocalPlaylist(playlist.id, item); onDismiss()
+        }
+    }).lastAddedFirst(last) { it.id }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()) {
             Text(
@@ -126,62 +163,14 @@ fun AddToLocalPlaylistSheet(item: Music, ui: PlayerViewModel, onDismiss: () -> U
                         Text(stringResource(R.string.spotify_playlist_new), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                items(accountPlaylists, key = { it.id }) { playlist ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(enabled = !adding) {
-                        adding = true
-                        scope.launch {
-                            try {
-                                ui.model.spotifyPlaylists.add(playlist.id, ui.model.tracksOf(item))
-                                ui.model.spotifyPlaylistChanged(playlist)
-                                ui.model.showMessage(addedMessage); onDismiss()
-                            } catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { ui.model.showMessage(failure.message.orEmpty()) }
-                            finally { adding = false }
-                        }
-                    }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SmartImage(model = playlist.imageUrl, contentDescription = null, shape = RoundedCornerShape(12.dp),
-                            targetSize = SmartImageCompactListTargetSize, modifier = Modifier.size(44.dp))
-                        Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Spotify", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                items(youTubePlaylists, key = { it.id }) { playlist ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(enabled = !adding) {
-                        adding = true
-                        scope.launch {
-                            try {
-                                ui.model.addYouTubePlaylistTracks(playlist, ui.model.tracksOf(item))
-                                ui.model.showMessage(addedMessage); onDismiss()
-                            } catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { ui.model.showMessage(failure.message.orEmpty()) }
-                            finally { adding = false }
-                        }
-                    }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SmartImage(model = playlist.imageUrl, contentDescription = null, shape = RoundedCornerShape(12.dp),
-                            targetSize = SmartImageCompactListTargetSize, modifier = Modifier.size(44.dp))
-                        Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("YouTube Music", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                items(playlists, key = { it.id }) { playlist ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { ui.addToLocalPlaylist(playlist.id, item); onDismiss() }
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SmartImage(
-                            model = playlist.asMusic().imageUrl, contentDescription = null,
-                            shape = RoundedCornerShape(12.dp), contentScale = ContentScale.Crop,
-                            targetSize = SmartImageCompactListTargetSize, modifier = Modifier.size(44.dp),
-                        )
-                        Text(
-                            playlist.name, Modifier.weight(1f).padding(horizontal = 12.dp),
-                            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        LocalBadge()
+                items(targets, key = { it.id }) { target ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(enabled = !adding) { target.add() }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        SmartImage(model = target.imageUrl, contentDescription = null, shape = RoundedCornerShape(12.dp),
+                            contentScale = ContentScale.Crop, targetSize = SmartImageCompactListTargetSize, modifier = Modifier.size(44.dp))
+                        Text(target.title, Modifier.weight(1f).padding(horizontal = 12.dp),
+                            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (target.service == null) LocalBadge() else Text(target.service, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

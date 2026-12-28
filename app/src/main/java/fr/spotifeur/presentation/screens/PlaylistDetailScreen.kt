@@ -339,6 +339,7 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                                     scope.launch {
                                         try {
                                             model.addSpotifyPlaylistTracks(current, listOf(track))
+                                            model.rememberAddedPlaylist(current.id)
                                             suggestions = suggestions.filterNot { it.id == track.id }
                                         } catch (cancelled: CancellationException) { throw cancelled }
                                         catch (failure: Exception) { model.showMessage(failure.message.orEmpty()) }
@@ -369,9 +370,10 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
     if (renaming && isOwned) SpotifyPlaylistEditor(model, playlist = current, onDismiss = { renaming = false })
     if (addingTracks) fr.spotifeur.presentation.components.AddTracksSheet(model, current,
         target = playlistKind ?: fr.spotifeur.data.PlaylistKind.MultiService,
-        onAddLocal = { tracks -> model.localPlaylistStore.add(playlistId, tracks) },
+        onAddLocal = { tracks -> model.localPlaylistStore.add(playlistId, tracks); model.rememberAddedPlaylist(playlistId) },
         onAddRemote = { tracks ->
             if (isYouTubeList) model.addYouTubePlaylistTracks(current, tracks) else model.addSpotifyPlaylistTracks(current, tracks)
+            model.rememberAddedPlaylist(current.id)
         },
         onDismiss = { addingTracks = false })
     if (renaming && ownsYouTube) fr.spotifeur.presentation.components.YouTubePlaylistEditor(model, current) { renaming = false }

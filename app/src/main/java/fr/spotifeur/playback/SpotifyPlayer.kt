@@ -56,7 +56,7 @@ private object ShuffleMemory {
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
+class SpotifyPlayer(context: Context, private val scope: CoroutineScope) : AutoCloseable {
     private val appContext = context.applicationContext
     private val mutableState = MutableStateFlow(Playback())
     val state = mutableState.asStateFlow()
@@ -84,12 +84,14 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
      */
     private var before: List<Music> = emptyList()
     private var after: List<Music> = emptyList()
+    /** False until the saved queue was read, so that an empty or partial player does not overwrite it. */
+    private var resumeReady = false
     init {
         ShuffleMemory.load(appContext)
         future.addListener({
             try {
                 controller = future.get().also { it.addListener(listener) }
-                pending?.let { (queue, index) -> pending = null; load(queue, index) } ?: controller?.let(::update)
+                pending?.let { (queue, index) -> pending = null; load(queue, index) } ?: run { resume(); controller?.let(::update) }
             } catch (_: Exception) { mutableState.value = mutableState.value.copy(buffering = false, error = "The player could not start.") }
         }, ContextCompat.getMainExecutor(context))
         scope.launch { while (true) { delay(300); controller?.let(::update) } }
@@ -161,8 +163,51 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         val to = (start + WINDOW_AHEAD + 1).coerceAtMost(tracks.size)
         return Triple(tracks.subList(from, to).toList(), tracks.subList(0, from).toList(), tracks.subList(to, tracks.size).toList())
     }
+    /**
+     * Brings back, paused, the queue left at the last close. When the service is still playing it,
+     * only the part of the context outside the player's window is recovered.
+     */
+    private fun resume() {
+        scope.launch {
+            val saved = ResumeStore.loadQueue(appContext)
+            val player = controller ?: return@launch
+            // The user started something else, or stopped, while the queue was being read.
+            if (resumeReady) return@launch
+            resumeReady = true
+            queueChanged = true
+            if (saved == null) return@launch
+            val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+            if (ids.isNotEmpty()) {
+                val start = saved.startOfWindow(ids) ?: return@launch
+                before = saved.tracks.subList(0, start).toList()
+                after = saved.tracks.subList(start + ids.size, saved.tracks.size).toList()
+                ShuffleMemory.original = saved.original
+            } else {
+                val id = ResumeStore.trackId(appContext)
+                val current = saved.indexOf(id)
+                val position = if (saved.tracks[current].id == id) ResumeStore.position(appContext) else 0L
+                ShuffleMemory.enabled = saved.shuffle
+                ShuffleMemory.original = saved.original
+                val (shown, earlier, later) = window(saved.tracks, current)
+                before = earlier; after = later
+                val from = windowStart(current)
+                player.repeatMode = ResumeStore.repeat(appContext)
+                player.playWhenReady = false
+                player.setMediaItems(shown.mapIndexed { i, track -> mediaItem(track, queued = from + i in saved.queued) }, current - from, position)
+                player.prepare()
+            }
+            update(player)
+        }
+    }
+    private fun persist(player: Player) {
+        if (!resumeReady || queue.isEmpty()) return
+        val queued = queue.indices.filter { player.getMediaItemAt(it).isQueued() }.map { before.size + it }.toSet()
+        ResumeStore.saveQueue(appContext, SavedQueue(before + queue + after, before.size + player.currentMediaItemIndex.coerceAtLeast(0),
+            queued, ShuffleMemory.enabled, ShuffleMemory.original))
+    }
     private fun load(tracks: List<Music>, start: Int) {
         val player = controller ?: return
+        resumeReady = true
         val (shown, earlier, later) = window(tracks, start)
         before = earlier; after = later
         queueChanged = true
@@ -294,6 +339,8 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     fun repeat() { controller?.let { it.repeatMode = (it.repeatMode + 1) % 3 } }
     fun stop() {
         pending = null; ShuffleMemory.original = null
+        resumeReady = true
+        ResumeStore.clear(appContext)
         queueChanged = true
         before = emptyList(); after = emptyList()
         controller?.stop(); controller?.clearMediaItems(); mutableState.value = Playback(shuffle = ShuffleMemory.enabled)
@@ -339,6 +386,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
             queue = (0 until player.mediaItemCount).map { music(player.getMediaItemAt(it)) }
             queueChanged = false
             queueRevision++
+            persist(player)
         }
         val index = player.currentMediaItemIndex.coerceAtLeast(0)
         if (requestedAt > 0 && player.isPlaying) {

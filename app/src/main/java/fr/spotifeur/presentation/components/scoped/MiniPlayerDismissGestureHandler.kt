@@ -15,6 +15,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
+
+/** How far a swipe must travel to change track: a short flick of the thumb, past the touch slop. */
+private val TRACK_SWIPE_THRESHOLD = 32.dp
 
 private enum class MiniDismissDragPhase { IDLE, TENSION, SNAPPING, FREE_DRAG }
 
@@ -56,6 +60,8 @@ internal class MiniPlayerDismissGestureHandler(
 
     fun onHorizontalDrag(dragAmount: Float) {
         accumulatedDragX += dragAmount
+
+        if (swipeChangesTrack()) { followTrackSwipe(dragAmount); return }
 
         when (dragPhase) {
             MiniDismissDragPhase.TENSION -> {
@@ -137,10 +143,20 @@ internal class MiniPlayerDismissGestureHandler(
         }
     }
 
+    /** The card follows the finger at once, with a tick when letting go would change track. */
+    private fun followTrackSwipe(dragAmount: Float) {
+        val threshold = with(density) { TRACK_SWIPE_THRESHOLD.toPx() }
+        if (abs(accumulatedDragX) >= threshold && abs(accumulatedDragX - dragAmount) < threshold) {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+        offsetJob?.cancel()
+        offsetJob = scope.launch(start = CoroutineStart.UNDISPATCHED) { offsetAnimatable.snapTo(accumulatedDragX) }
+    }
+
     /** The card leaves on the swiped side, the track changes, and the card comes back from the other side. */
     private fun endTrackSwipe() {
-        val threshold = screenWidthPx * 0.25f
-        if (abs(accumulatedDragX) <= threshold) {
+        val threshold = with(density) { TRACK_SWIPE_THRESHOLD.toPx() }
+        if (abs(accumulatedDragX) < threshold) {
             offsetJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 offsetAnimatable.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
             }

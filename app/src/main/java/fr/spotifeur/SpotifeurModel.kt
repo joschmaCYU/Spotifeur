@@ -117,6 +117,9 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val preferences = app.getSharedPreferences("music_library", 0)
     private val savedIds = MutableStateFlow<Set<String>>(emptySet())
     val favorites = savedIds.asStateFlow()
+    /** The playlist a track was last added to, offered first the next time. */
+    val lastAddedPlaylist: String? get() = preferences.getString(KEY_LAST_PLAYLIST, null)
+    fun rememberAddedPlaylist(id: String) = preferences.edit { putString(KEY_LAST_PLAYLIST, id) }
     /**
      * YouTube Music tracks the user liked, newest first. Spotify's liked songs cannot hold them, so
      * they are kept on the device and shown at the top of the liked songs; with a Google account they
@@ -1558,6 +1561,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         const val TRACKS_YOUTUBE = "youtube"
         const val TRACKS_FILES = "files"
         private const val KEY_GUEST = "guest"
+        private const val KEY_LAST_PLAYLIST = "last_added_playlist"
         private const val KEY_PENDING_LIKES = "pending_likes"
         private const val KEY_YOUTUBE_LIKES = "youtube_likes"
         private const val KEY_PLAYLIST_COVERS = "playlist_covers"
