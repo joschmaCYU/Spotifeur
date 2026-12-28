@@ -258,6 +258,26 @@ sealed class SortOption(
         methodKey = "playlist_name",
         direction = SortDirection.Descending
     )
+    object PlaylistRecentlyPlayed : SortOption(
+        storageKey = "playlist_recently_played",
+        displayName = "Recently Played",
+        displayNameRes = R.string.sort_playlist_recently_played
+    )
+    object PlaylistRecentlyFilled : SortOption(
+        storageKey = "playlist_recently_filled",
+        displayName = "Last Track Added",
+        displayNameRes = R.string.sort_playlist_recently_filled
+    )
+    object PlaylistRecentlySaved : SortOption(
+        storageKey = "playlist_recently_saved",
+        displayName = "Recently Added to Library",
+        displayNameRes = R.string.sort_playlist_recently_saved
+    )
+    object PlaylistTrackCount : SortOption(
+        storageKey = "playlist_track_count",
+        displayName = "Number of Tracks",
+        displayNameRes = R.string.sort_playlist_track_count
+    )
     object PlaylistDateCreated : SortOption(
         storageKey = "playlist_date_created",
         displayName = "Date Created",

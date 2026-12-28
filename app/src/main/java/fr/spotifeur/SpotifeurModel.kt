@@ -100,6 +100,7 @@ data class LibraryUi(val content: HomeLibrary? = null, val loading: Boolean = fa
 data class DetailUi(val content: CatalogDetail? = null, val loading: Boolean = false, val error: String? = null)
 
 class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
+    init { fr.spotifeur.data.PlaylistActivity.load(app) }
     val player = SpotifyPlayer(app, viewModelScope)
     private val pinnedStore = PinnedStore(app)
     val pins = pinnedStore.pins
@@ -119,7 +120,25 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     val favorites = savedIds.asStateFlow()
     /** The playlist a track was last added to, offered first the next time. */
     val lastAddedPlaylist: String? get() = preferences.getString(KEY_LAST_PLAYLIST, null)
-    fun rememberAddedPlaylist(id: String) = preferences.edit { putString(KEY_LAST_PLAYLIST, id) }
+    fun rememberAddedPlaylist(id: String) {
+        preferences.edit { putString(KEY_LAST_PLAYLIST, id) }
+        fr.spotifeur.data.PlaylistActivity.filled(id)
+    }
+    /** The order chosen for each library tab, kept between starts. */
+    var librarySorts: Map<String, String>
+        get() = preferences.getString(KEY_LIBRARY_SORTS, null)?.let { stored ->
+            runCatching { org.json.JSONObject(stored).let { json -> json.keys().asSequence().associateWith(json::getString) } }.getOrNull()
+        }.orEmpty()
+        set(value) = preferences.edit { putString(KEY_LIBRARY_SORTS, org.json.JSONObject(value).toString()) }
+    /** Adds what the account listened to lately, on every device, to the dates playlists are sorted by. */
+    fun refreshPlayedPlaylists() { viewModelScope.launch {
+        if (!online.value) return@launch
+        val plays = runCatching { withContext(Dispatchers.IO) { fr.spotifeur.data.spotifyRecentPlays(SpotifyAccount.require(app)) } }
+            .getOrElse { failure -> if (failure is CancellationException) throw failure; return@launch }
+        fr.spotifeur.data.PlaylistActivity.merge(plays.mapNotNull { play ->
+            fr.spotifeur.data.canonicalMusicUri(play.context)?.let { it to fr.spotifeur.data.PlaylistDates(played = play.playedAt) }
+        }.toMap())
+    } }
     /**
      * YouTube Music tracks the user liked, newest first. Spotify's liked songs cannot hold them, so
      * they are kept on the device and shown at the top of the liked songs; with a Google account they
@@ -1562,6 +1581,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         const val TRACKS_FILES = "files"
         private const val KEY_GUEST = "guest"
         private const val KEY_LAST_PLAYLIST = "last_added_playlist"
+        private const val KEY_LIBRARY_SORTS = "library_sorts"
         private const val KEY_PENDING_LIKES = "pending_likes"
         private const val KEY_YOUTUBE_LIKES = "youtube_likes"
         private const val KEY_PLAYLIST_COVERS = "playlist_covers"

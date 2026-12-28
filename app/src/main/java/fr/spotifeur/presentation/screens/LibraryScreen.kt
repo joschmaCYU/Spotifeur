@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -92,6 +93,7 @@ import fr.spotifeur.presentation.navigation.openMusic
 import fr.spotifeur.playback.DownloadedTrack
 import fr.spotifeur.playback.CollectionProgress
 import fr.spotifeur.data.MusicKind
+import fr.spotifeur.data.PlaylistDates
 import fr.spotifeur.utils.formatSongCount
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
 import fr.spotifeur.ui.theme.GoogleSansRounded
@@ -105,7 +107,9 @@ private val accountTabs = listOf(LibraryTabId.PLAYLISTS, LibraryTabId.LIKED, Lib
 private val guestTabs = listOf(LibraryTabId.PLAYLISTS, LibraryTabId.LOCAL, LibraryTabId.DOWNLOADS)
 
 private fun sortOptions(tab: LibraryTabId): List<SortOption> = when (tab) {
-    LibraryTabId.PLAYLISTS -> listOf(SortOption.SongDefaultOrder, SortOption.PlaylistNameAZ, SortOption.PlaylistNameZA)
+    LibraryTabId.PLAYLISTS -> listOf(SortOption.SongDefaultOrder,
+        SortOption.PlaylistRecentlyPlayed, SortOption.PlaylistRecentlyFilled, SortOption.PlaylistRecentlySaved,
+        SortOption.PlaylistNameAZ, SortOption.PlaylistNameZA, SortOption.PlaylistTrackCount)
     LibraryTabId.ALBUMS -> listOf(
         SortOption.SongDefaultOrder, SortOption.AlbumTitleAZ, SortOption.AlbumTitleZA,
         SortOption.AlbumArtist, SortOption.AlbumArtistDesc,
@@ -153,7 +157,7 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
     val scope = rememberCoroutineScope()
     val currentTab = libraryTabs[pagerState.currentPage.coerceIn(0, libraryTabs.lastIndex)]
     var importing by remember { mutableStateOf(false) }
-    var sortKeys by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    var sortKeys by rememberSaveable { mutableStateOf(model.librarySorts) }
     var albumsAsList by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var creatingPlaylist by remember { mutableStateOf(false) }
@@ -178,6 +182,10 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
     val selectedSort = options.firstOrNull { it.storageKey == sortKeys[currentTab.storageKey] } ?: options.firstOrNull()
     fun sortOf(tab: LibraryTabId): SortOption =
         sortOptions(tab).firstOrNull { it.storageKey == sortKeys[tab.storageKey] } ?: SortOption.SongDefaultOrder
+
+    val playlistDates by fr.spotifeur.data.PlaylistActivity.dates.collectAsStateWithLifecycle()
+    val byListening = sortOf(LibraryTabId.PLAYLISTS) == SortOption.PlaylistRecentlyPlayed
+    LaunchedEffect(byListening) { if (byListening) model.refreshPlayedPlaylists() }
 
     val open: (Music) -> Unit = { navController.openMusic(ui, it) }
     var optionsFor by remember { mutableStateOf<Music?>(null) }
@@ -212,19 +220,6 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                         )
                     },
                     actions = {
-                        if (currentTab == LibraryTabId.PLAYLISTS) FilledIconButton(
-                            modifier = Modifier.padding(end = 4.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            onClick = { if (searching) closeSearch() else searching = true }
-                        ) {
-                            Icon(
-                                if (searching) androidx.compose.material.icons.Icons.Rounded.Close else androidx.compose.material.icons.Icons.Rounded.Search,
-                                stringResource(if (searching) R.string.library_cd_close_search else R.string.library_search_playlists)
-                            )
-                        }
                         FilledIconButton(
                             modifier = Modifier.padding(end = 4.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
@@ -297,7 +292,7 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             LibraryActionRow(
-                                modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
+                                modifier = Modifier.weight(1f).padding(end = 4.dp),
                                 onMainActionClick = {
                                     if (currentTab == LibraryTabId.PLAYLISTS) { creatingPlaylist = true; return@LibraryActionRow }
                                     if (currentTab == LibraryTabId.DOWNLOADS) {
@@ -324,6 +319,15 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                                 onImportM3uClick = { importing = true },
                                 isShuffleEnabled = stable.isShuffleEnabled,
                             )
+                            if (currentTab == LibraryTabId.PLAYLISTS) androidx.compose.material3.FilledTonalIconButton(
+                                onClick = { if (searching) closeSearch() else searching = true },
+                                modifier = Modifier.size(fr.spotifeur.presentation.components.subcomps.genHeight),
+                            ) {
+                                Icon(
+                                    if (searching) androidx.compose.material.icons.Icons.Rounded.Close else androidx.compose.material.icons.Icons.Rounded.Search,
+                                    stringResource(if (searching) R.string.library_cd_close_search else R.string.library_search_playlists)
+                                )
+                            }
                         }
                         if (searching && currentTab == LibraryTabId.PLAYLISTS) PlaylistSearchField(query) { query = it }
                         val content = library.content
@@ -344,7 +348,7 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                                     when (libraryTabs[page]) {
                                         LibraryTabId.PLAYLISTS -> PlaylistsTab((localPlaylists.map { it.asMusic() } + youTubePlaylists + content.playlists)
-                                            .matchingTitle(if (searching) query else "").sortedFor(sortOf(LibraryTabId.PLAYLISTS)), bottomPadding, open, pin)
+                                            .matchingTitle(if (searching) query else "").sortedFor(sortOf(LibraryTabId.PLAYLISTS), playlistDates), bottomPadding, open, pin)
                                         LibraryTabId.LIKED -> LikedTab(model, ui, navController, content, bottomPadding)
                                         LibraryTabId.ALBUMS -> AlbumsTab(content.albums.sortedFor(sortOf(LibraryTabId.ALBUMS)), albumsAsList, ui, bottomPadding, open, pin)
                                         LibraryTabId.ARTISTS -> ArtistsTab(content.artists.sortedFor(sortOf(LibraryTabId.ARTISTS)), bottomPadding, open, pin)
@@ -374,7 +378,7 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
             options = options,
             selectedOption = selectedSort,
             onDismiss = { showSortSheet = false },
-            onOptionSelected = { option -> sortKeys = sortKeys + (currentTab.storageKey to option.storageKey) },
+            onOptionSelected = { option -> sortKeys = sortKeys + (currentTab.storageKey to option.storageKey); model.librarySorts = sortKeys },
             showViewToggle = currentTab == LibraryTabId.ALBUMS,
             viewSectionTitle = stringResource(R.string.view_section),
             viewToggleLabel = stringResource(R.string.view_as_list),
@@ -382,6 +386,16 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
             onViewToggleChange = { albumsAsList = it },
         )
     }
+}
+
+/** Playlist orders that need more than the item itself; the latest first, unknown ones after in their order. */
+internal fun List<Music>.sortedFor(option: SortOption, dates: Map<String, PlaylistDates>): List<Music> = when (option) {
+    SortOption.PlaylistRecentlyPlayed -> sortedByDescending { dates[it.id]?.played ?: 0 }
+    SortOption.PlaylistRecentlyFilled -> sortedByDescending { dates[it.id]?.filled ?: 0 }
+    SortOption.PlaylistRecentlySaved -> sortedByDescending { dates[it.id]?.saved ?: 0 }
+    // The count is only kept as the text under the title ("2,324 tracks").
+    SortOption.PlaylistTrackCount -> sortedByDescending { item -> item.subtitle.filter(Char::isDigit).toIntOrNull() ?: 0 }
+    else -> sortedFor(option)
 }
 
 @Composable

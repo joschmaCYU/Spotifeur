@@ -297,7 +297,7 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                                 isCurrentSong = isCurrent,
                                 onMoreOptionsClick = { selected = it; selectedIndex = index },
                                 onLongPress = { selected = song; selectedIndex = index },
-                                onClick = { ui.playSongs(songs, song, current.title) },
+                                onClick = { ui.markPlayed(current); ui.playSongs(songs, song, current.title) },
                                 showSourceBadge = isLocalList || isLiked,
                                 onSwipeRemove = removeAt?.let { remove -> { remove(index) } },
                                 swipeEnabled = !reordering,

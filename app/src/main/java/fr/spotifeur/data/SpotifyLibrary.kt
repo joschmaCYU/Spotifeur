@@ -107,6 +107,7 @@ internal class SpotifyLibrary(
             val bytes = authenticatedSpotifyRequest(transport, session, url, "Saved playlists")
             val decoded = decodeRootlistPage(bytes)
             items += decoded.items
+            PlaylistActivity.merge(decoded.dates)
             from += decoded.rawCount
             if (!decoded.hasMore || decoded.rawCount == 0) break
         }
@@ -226,13 +227,15 @@ internal fun decodeCollectionPage(bytes: ByteArray): CollectionPage {
     )
 }
 
-internal data class RootlistPage(val items: List<Music>, val rawCount: Int, val hasMore: Boolean)
+internal data class RootlistPage(val items: List<Music>, val rawCount: Int, val hasMore: Boolean,
+    val dates: Map<String, PlaylistDates> = emptyMap())
 
 internal fun decodeRootlistPage(bytes: ByteArray): RootlistPage {
     val response = Proto(bytes)
     val contents = response.message(5)
     val items = contents?.messages(3).orEmpty()
     val metadata = contents?.messages(4).orEmpty()
+    val dates = mutableMapOf<String, PlaylistDates>()
     val music = items.mapIndexedNotNull { index, item ->
         val uri = item.text(1)?.let(::canonicalMusicUri) ?: return@mapIndexedNotNull null
         if (!uri.startsWith("spotify:playlist:")) return@mapIndexedNotNull null
@@ -240,6 +243,8 @@ internal fun decodeRootlistPage(bytes: ByteArray): RootlistPage {
         val status = info?.number(9)?.let(::unZigZag) ?: 0
         if (status in 400..599) return@mapIndexedNotNull null
         val attrs = info?.message(2)
+        // The row says when the playlist joined the library, its description when it last changed.
+        dates[uri] = PlaylistDates(filled = info?.long(4) ?: 0, saved = item.message(2)?.long(2) ?: 0)
         val title = attrs?.text(1)?.takeIf(String::isNotBlank) ?: "Playlist"
         Music(
             id = uri, title = title, subtitle = info?.number(3)?.let { fr.spotifeur.utils.formatSongCount(it) } ?: "Playlist", kind = MusicKind.Playlist,
@@ -249,5 +254,5 @@ internal fun decodeRootlistPage(bytes: ByteArray): RootlistPage {
     }
     val from = contents?.number(1) ?: 0
     val total = response.number(2) ?: items.size
-    return RootlistPage(music, items.size, contents?.number(2) == 1 || from + items.size < total)
+    return RootlistPage(music, items.size, contents?.number(2) == 1 || from + items.size < total, dates)
 }

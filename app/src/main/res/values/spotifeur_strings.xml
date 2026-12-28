@@ -357,4 +357,8 @@
     <string name="settings_search_sources_subtitle">Shows All, Spotify, YouTube and Device above the results. Hidden, every search reads all sources.</string>
     <string name="library_search_playlists">Search playlists</string>
     <string name="library_cd_close_search">Close search</string>
+    <string name="sort_playlist_recently_played">Recently played</string>
+    <string name="sort_playlist_recently_filled">Last track added</string>
+    <string name="sort_playlist_recently_saved">Recently added to library</string>
+    <string name="sort_playlist_track_count">Number of tracks</string>
 </resources>

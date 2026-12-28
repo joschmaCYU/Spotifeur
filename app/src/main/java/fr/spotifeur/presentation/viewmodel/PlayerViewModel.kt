@@ -373,7 +373,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { emptyList() }
         if (tracks.isEmpty()) sendToast(context.getString(R.string.no_tracks_for, item.title))
-        else playSongsShuffled(tracks.map { it.toSong() }, item.title)
+        else { markPlayed(item); playSongsShuffled(tracks.map { it.toSong() }, item.title) }
     } }
 
     private fun withTracks(item: Music, action: (List<Music>) -> Unit) { scope.launch {
@@ -384,7 +384,9 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         else action(tracks)
     } }
 
+    fun markPlayed(item: Music) { if (item.kind == MusicKind.Playlist) fr.spotifeur.data.PlaylistActivity.played(item.id) }
     fun playItem(item: Music) = withTracks(item) { tracks ->
+        markPlayed(item)
         if (model.player.state.value.shuffle) model.player.shuffle()
         playSongs(tracks.map { it.toSong() }, tracks.first().toSong(), item.title)
     }
