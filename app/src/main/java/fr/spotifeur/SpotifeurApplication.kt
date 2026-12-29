@@ -13,6 +13,7 @@ class SpotifeurApplication : Application(), ImageLoaderFactory {
         fr.spotifeur.data.diagnostics.DiagnosticLog.init(this)
         fr.spotifeur.data.diagnostics.DiagnosticLog.catchCrashes()
         fr.spotifeur.data.diagnostics.DiagnosticLog.recordPastExits(this)
+        fr.spotifeur.data.diagnostics.DiagnosticLog.record("app", "start ${BuildConfig.VERSION_NAME}")
         NetworkMonitor.start(this)
         fr.spotifeur.data.youtube.YouTubeMusic.init(this)
         fr.spotifeur.data.youtube.TrackMatcher.init(this)

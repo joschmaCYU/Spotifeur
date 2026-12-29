@@ -124,6 +124,12 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         preferences.edit { putString(KEY_LAST_PLAYLIST, id) }
         fr.spotifeur.data.PlaylistActivity.filled(id)
     }
+    /** The playlist, album or artist the queue was started from; kept with the queue. */
+    var queueSource: Music?
+        get() = fr.spotifeur.data.decodePins(preferences.getString(KEY_QUEUE_SOURCE, null)).firstOrNull()
+        set(value) = preferences.edit {
+            if (value == null) remove(KEY_QUEUE_SOURCE) else putString(KEY_QUEUE_SOURCE, fr.spotifeur.data.encodePins(listOf(value)))
+        }
     /** The order chosen for each library tab, kept between starts. */
     var librarySorts: Map<String, String>
         get() = preferences.getString(KEY_LIBRARY_SORTS, null)?.let { stored ->
@@ -1031,6 +1037,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         if (selected != null && selected.isLocalTrack && selected.mediaUri == null) {
             mutableMessage.value = app.getString(fr.spotifeur.R.string.local_file_missing, selected.title); return
         }
+        queueSource = null
         player.play(tracks, index)
     }
 
@@ -1581,6 +1588,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         const val TRACKS_FILES = "files"
         private const val KEY_GUEST = "guest"
         private const val KEY_LAST_PLAYLIST = "last_added_playlist"
+        private const val KEY_QUEUE_SOURCE = "queue_source"
         private const val KEY_LIBRARY_SORTS = "library_sorts"
         private const val KEY_PENDING_LIKES = "pending_likes"
         private const val KEY_YOUTUBE_LIKES = "youtube_likes"

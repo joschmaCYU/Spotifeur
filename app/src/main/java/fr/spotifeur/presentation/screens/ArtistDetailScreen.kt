@@ -331,7 +331,7 @@ fun ArtistDetailScreen(
                         songCount = songs.size,
                         isCurrentSong = isCurrent,
                         isPlaying = isCurrent && stablePlayerState.isPlaying,
-                        onSongClick = { ui.playSongs(songs, song, artist.name) },
+                        onSongClick = { ui.playSongs(songs, song, artist.name, current) },
                         onMoreOptionsClick = { selectedSong = song },
                         supportingText = profile?.playCounts?.get(song.id)?.let(numbers),
                     )
@@ -392,7 +392,7 @@ fun ArtistDetailScreen(
                 headerHeight = currentTopBarHeightDp,
                 headerImageRequestSize = headerImageRequestSize,
                 onBackPressed = { navController.popBackStack() },
-                onPlayClick = { ui.playSongsShuffled(songs, artist.name) },
+                onPlayClick = { ui.playSongsShuffled(songs, artist.name, current) },
             )
         }
     }

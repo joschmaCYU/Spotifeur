@@ -89,18 +89,37 @@ object DiagnosticLog {
                 .filter { it.timestamp > seen && it.reason in setOf(
                     android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_ANR,
                     android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+                    // Closed by the system rather than by the user: the app "crashes" all the same.
+                    android.app.ApplicationExitInfo.REASON_SIGNALED, android.app.ApplicationExitInfo.REASON_LOW_MEMORY,
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
                 ) }
             exits.sortedBy { it.timestamp }.forEach { exit ->
                 val kind = when (exit.reason) {
                     android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "native-crash"
                     android.app.ApplicationExitInfo.REASON_ANR -> "anr"
                     android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "init-failure"
+                    android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "low-memory"
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive-resources"
                     else -> "crash"
                 }
+                val trace = runCatching { exit.traceInputStream?.use { summarizeTrace(kind, it.readBytes()) } }.getOrNull().orEmpty()
                 val at = synchronized(format) { format.format(Date(exit.timestamp)) }
-                record("exit", "$kind at=$at status=${exit.status} \"${exit.description?.take(200).orEmpty()}\"")
+                recordNow("exit", "$kind at=$at status=${exit.status} importance=${exit.importance} rss=${exit.rss / 1024}MB " +
+                    "\"${exit.description?.take(100).orEmpty()}\" $trace", limit = 900)
             }
             exits.maxOfOrNull { it.timestamp }?.let { latest -> preferences.edit().putLong("last_exit", latest).apply() }
+        }
+    }
+
+    /** Where Android says it stopped: the main thread of a freeze, the libraries in a native crash. */
+    internal fun summarizeTrace(kind: String, trace: ByteArray): String {
+        val text = trace.decodeToString()
+        return when (kind) {
+            "anr" -> text.substringAfter("\"main\" ", "").lineSequence().takeWhile(String::isNotBlank)
+                .map(String::trim).filter { it.startsWith("at ") || it.startsWith("- waiting") }.take(8).joinToString(" ")
+            "native-crash" -> "libs=" + Regex("""lib[\w.+-]{1,60}?\.so""").findAll(text).map { it.value }.distinct().take(8).joinToString(",")
+            else -> ""
         }
     }
 

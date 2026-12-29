@@ -95,7 +95,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         model.player.setVolume(volume)
     }
 
-    private val mutableQueueName = MutableStateFlow("")
+    private val mutableQueueName = MutableStateFlow(model.queueSource?.title.orEmpty())
     private val mutableUi = MutableStateFlow(PlayerUiState())
 
     private val playbackSongs = model.player.state.map { it.queue }.distinctUntilChanged()
@@ -342,16 +342,34 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         if (item != null) addToLocalPlaylist(playlist.id, item)
     }
 
-    fun playSongs(songsToPlay: List<Song>, startSong: Song, queueName: String = "") {
+    fun playSongs(songsToPlay: List<Song>, startSong: Song, queueName: String = "", source: Music? = null) {
+        // A song started from its own menu has no source of its own but the same queue name.
+        val from = source ?: model.queueSource?.takeIf { it.title == queueName }
         val index = songsToPlay.indexOfFirst { it.id == startSong.id }.coerceAtLeast(0)
         mutableQueueName.value = queueName
         model.play(songsToPlay.map(Song::toMusic), index)
+        model.queueSource = from
+        if (from?.kind == MusicKind.Playlist) fr.spotifeur.data.PlaylistActivity.played(from.id)
     }
 
-    fun playSongsShuffled(songsToPlay: List<Song>, queueName: String = "") {
+    /** A track to bring into view: the page it is listed on and its id. */
+    val locate = MutableStateFlow<Pair<String, String>?>(null)
+    private val mutableSourceNavigation = MutableSharedFlow<Music>(extraBufferCapacity = 1)
+    val sourceNavigationRequests: SharedFlow<Music> = mutableSourceNavigation.asSharedFlow()
+
+    /** Opens what is being played, at the current track; without a known source, the track's album. */
+    fun openPlayingSource() {
+        val song = model.player.state.value.let { it.queue.getOrNull(it.index) }?.toSong() ?: return
+        val source = model.queueSource ?: return openAlbumOf(song)
+        register(source)
+        locate.value = source.id to song.id
+        mutableSourceNavigation.tryEmit(source)
+    }
+
+    fun playSongsShuffled(songsToPlay: List<Song>, queueName: String = "", source: Music? = null) {
         if (songsToPlay.isEmpty()) return
         if (!model.player.state.value.shuffle) model.player.shuffle()
-        playSongs(songsToPlay, songsToPlay.random(), queueName)
+        playSongs(songsToPlay, songsToPlay.random(), queueName, source)
     }
 
     /** Opens the sheet content in place: tapping inside the live queue must not rebuild it. */
@@ -373,7 +391,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { emptyList() }
         if (tracks.isEmpty()) sendToast(context.getString(R.string.no_tracks_for, item.title))
-        else { markPlayed(item); playSongsShuffled(tracks.map { it.toSong() }, item.title) }
+        else playSongsShuffled(tracks.map { it.toSong() }, item.title, item)
     } }
 
     private fun withTracks(item: Music, action: (List<Music>) -> Unit) { scope.launch {
@@ -384,11 +402,9 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         else action(tracks)
     } }
 
-    fun markPlayed(item: Music) { if (item.kind == MusicKind.Playlist) fr.spotifeur.data.PlaylistActivity.played(item.id) }
     fun playItem(item: Music) = withTracks(item) { tracks ->
-        markPlayed(item)
         if (model.player.state.value.shuffle) model.player.shuffle()
-        playSongs(tracks.map { it.toSong() }, tracks.first().toSong(), item.title)
+        playSongs(tracks.map { it.toSong() }, tracks.first().toSong(), item.title, item)
     }
     fun addItemToQueue(item: Music) = withTracks(item) { tracks ->
         model.player.addToQueue(tracks)

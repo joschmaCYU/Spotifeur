@@ -215,6 +215,9 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
         }
     }
 
+    LocateTrackEffect(ui, playlistId, songs, listState, leading = 2 + if (detail?.error != null) 1 else 0,
+        more = content?.nextPage != null, loading = detail?.loading != false) { model.loadDetail(item, more = true) }
+
     LaunchedEffect(listState, songs.size, content?.nextPage) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -297,7 +300,7 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                                 isCurrentSong = isCurrent,
                                 onMoreOptionsClick = { selected = it; selectedIndex = index },
                                 onLongPress = { selected = song; selectedIndex = index },
-                                onClick = { ui.markPlayed(current); ui.playSongs(songs, song, current.title) },
+                                onClick = { ui.playSongs(songs, song, current.title, current) },
                                 showSourceBadge = isLocalList || isLiked,
                                 onSwipeRemove = removeAt?.let { remove -> { remove(index) } },
                                 swipeEnabled = !reordering,

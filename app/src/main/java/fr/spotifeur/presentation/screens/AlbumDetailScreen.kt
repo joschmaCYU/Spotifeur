@@ -109,7 +109,10 @@ fun AlbumDetailScreen(
     val songs = remember(detail?.content?.tracks, saved) {
         detail?.content?.tracks.orEmpty().map { it.toSong(it.id in saved) }
     }
-    CollectionDetailLayout(current, detail?.content?.total ?: songs.size, ui, navController, rememberLazyListState()) {
+    val listState = rememberLazyListState()
+    LocateTrackEffect(ui, item.id, songs, listState, leading = 1 + if (detail?.error != null) 1 else 0,
+        more = false, loading = detail?.loading != false) {}
+    CollectionDetailLayout(current, detail?.content?.total ?: songs.size, ui, navController, listState) {
         item(key = "album_actions") {
             // YouTube Music albums cannot be saved to Spotify or seed a Spotify radio.
             val spotifyAlbum = current.source == fr.spotifeur.data.MusicSource.Spotify
@@ -127,7 +130,7 @@ fun AlbumDetailScreen(
             EnhancedSongListItem(song = song, isCurrentSong = isCurrent,
                 isPlaying = isCurrent && stablePlayerState.isPlaying, showAlbumArt = false,
                 onMoreOptionsClick = { selectedSong = it }, onLongPress = { selectedSong = song },
-                onClick = { ui.playSongs(songs, song, current.title) })
+                onClick = { ui.playSongs(songs, song, current.title, current) })
         }
     }
     SongOptionsHost(ui, navController, selectedSong, songs, current.title) { selectedSong = null }

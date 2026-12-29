@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavHostController
 import fr.spotifeur.presentation.navigation.Screen
+import fr.spotifeur.presentation.navigation.openMusic
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
 import kotlinx.coroutines.flow.collectLatest
 
@@ -28,6 +29,13 @@ internal fun PlayerArtistNavigationEffect(
                 route = Screen.ArtistDetail.createRoute(artistId),
                 patternToPop = Screen.ArtistDetail.route
             )
+        }
+    }
+    LaunchedEffect(navController) {
+        playerViewModel.sourceNavigationRequests.collectLatest { source ->
+            sheetMotionController.snapCollapsed(latestSheetCollapsedTargetY)
+            playerViewModel.collapsePlayerSheet()
+            navController.openMusic(playerViewModel, source)
         }
     }
 }

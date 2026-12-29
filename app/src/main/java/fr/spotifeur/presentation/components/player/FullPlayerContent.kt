@@ -110,9 +110,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.res.stringResource
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import fr.spotifeur.BuildConfig
 import fr.spotifeur.R
-import fr.spotifeur.presentation.components.CastBottomSheet
 import fr.spotifeur.utils.LyricsUtils
 import fr.spotifeur.utils.LyricsImportValidationResult
 import fr.spotifeur.utils.LyricsImportSecurity
@@ -223,7 +221,6 @@ fun FullPlayerContent(
     val song = currentSong ?: retainedSong ?: return // Keep the player visible while transitioning
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
-    var showOutputSheet by remember { mutableStateOf(false) }
     var showFetchLyricsDialog by remember { mutableStateOf(false) }
     var saveLyricsLauncherContent by remember { mutableStateOf<String?>(null) }
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
@@ -622,7 +619,9 @@ fun FullPlayerContent(
                     ),
                     title = {
                         Text(
-                            modifier = Modifier.padding(start = 18.dp),
+                            modifier = Modifier.padding(start = 6.dp).clip(CircleShape)
+                                .clickable(onClick = playerViewModel::openPlayingSource)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             text = stringResource(R.string.player_now_playing),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -663,22 +662,6 @@ fun FullPlayerContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (!BuildConfig.FDROID) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(height = 42.dp, width = 50.dp)
-                                        .clip(CircleShape)
-                                        .background(playerOnAccentColor.copy(alpha = 0.7f))
-                                        .clickable { showOutputSheet = true },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.rounded_cast_24),
-                                        contentDescription = stringResource(R.string.player_cd_cast),
-                                        tint = playerAccentColor
-                                    )
-                                }
-                            }
                             Box(
                                 modifier = Modifier
                                     .size(height = 42.dp, width = 50.dp)
@@ -794,10 +777,6 @@ fun FullPlayerContent(
             onRepeatToggle = onRepeatToggle,
             onFavoriteToggle = onFavoriteToggle
         )
-    }
-
-    if (!BuildConfig.FDROID && showOutputSheet) {
-        CastBottomSheet(playerViewModel = playerViewModel, onDismiss = { showOutputSheet = false })
     }
 
     val artistPickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

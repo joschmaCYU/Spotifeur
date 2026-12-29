@@ -305,7 +305,7 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                                     }
                                     val content = library.content ?: return@LibraryActionRow
                                     when (currentTab) {
-                                        LibraryTabId.LIKED -> ui.playSongsShuffled(content.savedTracks.map { it.toSong() }, ui.likedSongs.title)
+                                        LibraryTabId.LIKED -> ui.playSongsShuffled(content.savedTracks.map { it.toSong() }, ui.likedSongs.title, ui.likedSongs)
                                         LibraryTabId.ALBUMS -> content.albums.randomOrNull()?.let(ui::shuffleItem)
                                         LibraryTabId.ARTISTS -> content.artists.randomOrNull()?.let(ui::shuffleItem)
                                         else -> Unit
@@ -531,7 +531,7 @@ private fun LikedTab(
                 isCurrentSong = current,
                 onMoreOptionsClick = { selected = it },
                 onLongPress = { selected = song },
-                onClick = { ui.playSongs(songs, song, ui.likedSongs.title) },
+                onClick = { ui.playSongs(songs, song, ui.likedSongs.title, ui.likedSongs) },
             )
         }
     }
