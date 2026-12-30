@@ -124,6 +124,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
             SettingsStore.get(this@SpotifeurPlaybackService).settings.map { it.audioNormalization }.distinctUntilChanged()
                 .collect { updateNormalization(player) }
         }
+        player.addListener(StopLog(player, effectsScope))
         val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         mediaSession = MediaSession.Builder(this, player).setSessionActivity(intent)
@@ -145,10 +146,13 @@ class SpotifeurPlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
     override fun onTaskRemoved(rootIntent: Intent?) {
         val keepPlaying = SettingsStore.get(this).settings.value.keepPlayingInBackground
+        fr.spotifeur.data.diagnostics.DiagnosticLog.record("service",
+            "app swiped away, playing=${mediaSession?.player?.isPlaying} keepPlaying=$keepPlaying")
         if (!keepPlaying) mediaSession?.player?.pause()
         if (!keepPlaying || mediaSession?.player?.playWhenReady != true) stopSelf()
     }
     override fun onDestroy() {
+        fr.spotifeur.data.diagnostics.DiagnosticLog.recordNow("service", "closed, playing=${mediaSession?.player?.isPlaying}")
         behavior?.close(); behavior = null
         preloader?.close(); preloader = null
         recovery?.close(); recovery = null

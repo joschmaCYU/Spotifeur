@@ -22,6 +22,8 @@ object DiagnosticLog {
     private val writer = Executors.newSingleThreadScheduledExecutor { Thread(it, "spotifeur-diagnostics").apply { isDaemon = true } }
     private val writeScheduled = AtomicBoolean()
     @Volatile private var file: File? = null
+    /** A copy a computer can read over USB or Wi-Fi debugging; the report holds nothing personal. */
+    @Volatile private var copy: File? = null
     private val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
     fun init(context: Context) {
@@ -34,6 +36,7 @@ object DiagnosticLog {
             entries.clear()
             merged.takeLast(MAX_ENTRIES).forEach(entries::addLast)
             file = target
+            copy = context.applicationContext.getExternalFilesDir(null)?.let { File(it, "diagnostics.log") }
         }
         scheduleWrite()
     }
@@ -56,8 +59,13 @@ object DiagnosticLog {
             entries.addLast(line)
             while (entries.size > MAX_ENTRIES) entries.removeFirst()
         }
-        val target = file ?: return
-        runCatching { target.writeText(lines().joinToString("\n", postfix = "\n")) }
+        write(file ?: return)
+    }
+
+    private fun write(target: File) {
+        val text = lines().joinToString("\n", postfix = "\n")
+        runCatching { target.writeText(text) }
+        runCatching { copy?.writeText(text) }
     }
 
     /**
@@ -139,7 +147,7 @@ object DiagnosticLog {
         if (!writeScheduled.compareAndSet(false, true)) return
         writer.schedule({
             writeScheduled.set(false)
-            runCatching { target.writeText(lines().joinToString("\n", postfix = "\n")) }
+            write(target)
         }, 2, TimeUnit.SECONDS)
     }
 }
