@@ -1,6 +1,8 @@
 package fr.spotifeur
 
 import android.content.Context
+import android.content.Intent
+import androidx.activity.viewModels
 import android.os.Bundle
 import android.os.Build
 import android.Manifest
@@ -27,6 +29,8 @@ import fr.spotifeur.ui.theme.SpotifeurTheme
 import fr.spotifeur.utils.AppLocales
 
 class MainActivity : ComponentActivity() {
+    private val spotifeur: SpotifeurModel by viewModels()
+
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocales.wrap(newBase))
 
     override fun onStart() {
@@ -34,9 +38,21 @@ class MainActivity : ComponentActivity() {
         fr.spotifeur.update.checkForAppUpdate(this)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openPlayerIfAsked(intent)
+    }
+
+    private fun openPlayerIfAsked(intent: Intent) {
+        // Coming back from the recent apps replays the old intent: leave the screen as it was.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) spotifeur.ui.expandPlayerSheet()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) openPlayerIfAsked(intent)
         setContent {
             val model: SpotifeurModel = viewModel()
             val settings by model.ui.settings.collectAsStateWithLifecycle()
@@ -101,4 +117,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    companion object { const val EXTRA_OPEN_PLAYER = "fr.spotifeur.OPEN_PLAYER" }
 }

@@ -112,6 +112,8 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
     var filter by remember(playlistId) { mutableStateOf("") }
     val visible = remember(ordered, filter) { ordered.filter { it.second.matchesPlaylistFilter(filter) } }
     val songs = remember(visible) { visible.map { it.second } }
+    // The search only narrows what is shown: playing a result goes on with the whole playlist.
+    val playlistSongs = remember(ordered) { ordered.map { it.second } }
     val isPinned = pins.any { it.id == playlistId }
     val isLiked = playlistId == ui.likedSongs.id
     val isLocalList = playlistId.startsWith(LOCAL_PLAYLIST_PREFIX)
@@ -300,7 +302,7 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                                 isCurrentSong = isCurrent,
                                 onMoreOptionsClick = { selected = it; selectedIndex = index },
                                 onLongPress = { selected = song; selectedIndex = index },
-                                onClick = { ui.playSongs(songs, song, current.title, current) },
+                                onClick = { ui.playSongs(playlistSongs, song, current.title, current) },
                                 showSourceBadge = isLocalList || isLiked,
                                 onSwipeRemove = removeAt?.let { remove -> { remove(index) } },
                                 swipeEnabled = !reordering,
@@ -367,7 +369,7 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
         ui.setPlaylistSort(playlistId, option)
     }
     SongOptionsHost(
-        ui, navController, selected, songs, current.title,
+        ui, navController, selected, playlistSongs, current.title,
         onRemoveFromPlaylist = removeAt?.let { remove -> { remove(selectedIndex) } },
     ) { selected = null }
     if (renaming && isOwned) SpotifyPlaylistEditor(model, playlist = current, onDismiss = { renaming = false })

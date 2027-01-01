@@ -125,7 +125,10 @@ class SpotifeurPlaybackService : MediaSessionService() {
                 .collect { updateNormalization(player) }
         }
         player.addListener(StopLog(player, effectsScope))
-        val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+        // Tapping the notification lands on the player, in the screen already open if there is one.
+        val open = Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val intent = PendingIntent.getActivity(this, 0, open,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         mediaSession = MediaSession.Builder(this, player).setSessionActivity(intent)
             .setCallback(object : MediaSession.Callback {
